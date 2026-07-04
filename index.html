@@ -398,7 +398,8 @@
         // ─── CONFIGURACIÓN ──────────────────────────────────────────────
         const BUSINESS_NAME = 'CELULARES JOSEDAN';
         const BUSINESS_TEXT = 'Consulta el estado de tu reparación con tu código o teléfono.';
-        const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ5dzViUATaZXgTdRXiAIG6ARCw9LrnWCWysGSurbGKvGr8EQTwhY7We8xdqIxISR47FRfZ_-Jk4Oum/pub?gid=462698169&single=true&output=csv';
+        const SHEET_URL =
+            'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ5dzViUATaZXgTdRXiAIG6ARCw9LrnWCWysGSurbGKvGr8EQTwhY7We8xdqIxISR47FRfZ_-Jk4Oum/pub?gid=462698169&single=true&output=csv';
         const DEFAULT_WHATSAPP = '';
 
         // ─── DOM ──────────────────────────────────────────────────────
@@ -426,22 +427,25 @@
         document.title = BUSINESS_NAME;
 
         // ─── carga inicial ────────────────────────────────────────────
-        loadSheetData();
+        loadSheetData().then(runAutoSearchFromUrl);
 
         dom.searchBtn.addEventListener('click', runSearch);
         dom.searchInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') runSearch();
         });
 
-        // ─── Lectura de parámetro ?codigo= al cargar ────────────────
-        window.addEventListener('DOMContentLoaded', () => {
+        // ─── auto-consulta vía URL (?codigo=R-001) ────────────────────
+        // Si la URL trae ?codigo=XXXX, se rellena el buscador y se
+        // ejecuta la consulta automáticamente. No afecta la conexión
+        // con Sheets ni la búsqueda manual normal.
+        function runAutoSearchFromUrl() {
             const params = new URLSearchParams(window.location.search);
-            const codigo = params.get('codigo');
-            if (codigo) {
-                dom.searchInput.value = codigo;
+            const codigoParam = params.get('codigo');
+            if (codigoParam && codigoParam.trim()) {
+                dom.searchInput.value = codigoParam.trim();
                 runSearch();
             }
-        });
+        }
 
         // ─── carga hoja (sin caché) ──────────────────────────────────
         async function loadSheetData() {
@@ -472,8 +476,6 @@
             const query = dom.searchInput.value.trim();
             if (!query) {
                 dom.sheetStatus.textContent = 'Primero escribe tu código o teléfono.';
-                // Limpiar parámetro de la URL
-                updateUrlParam('');
                 return;
             }
             if (!records.length) {
@@ -505,25 +507,22 @@
 
             if (!match) {
                 dom.emptySection.classList.remove('hidden');
-                // Actualizar URL con el valor buscado (aunque no haya match)
-                updateUrlParam(query);
                 return;
             }
 
-            // Actualizar URL con el código encontrado
-            updateUrlParam(match.codigo || query);
             renderResult(match);
+            if (match.codigo) updateUrlParam(match.codigo);
         }
 
-        // ─── Actualizar URL con ?codigo= ─────────────────────────────
-        function updateUrlParam(value) {
+        // ─── actualizar URL sin recargar la página ────────────────────
+        // Cuando se encuentra una reparación (búsqueda manual o vía
+        // ?codigo=), se refleja el código en la URL para que el
+        // cliente pueda copiar/compartir el link directo. No recarga
+        // la página ni afecta la conexión con Sheets.
+        function updateUrlParam(codigo) {
             const url = new URL(window.location.href);
-            if (value) {
-                url.searchParams.set('codigo', value);
-            } else {
-                url.searchParams.delete('codigo');
-            }
-            window.history.replaceState({}, '', url.toString());
+            url.searchParams.set('codigo', codigo);
+            window.history.replaceState({}, '', url);
         }
 
         // ─── render ────────────────────────────────────────────────────
@@ -666,6 +665,15 @@
                 .replaceAll('"', '&quot;')
                 .replaceAll("'", '&#39;');
         }
+
+        // ─── URL PARAMS ────────────────────────────────────────────────
+        // - Al cargar: si la URL trae ?codigo=XXXX, se autocompleta el
+        //   buscador y se ejecuta la consulta (runAutoSearchFromUrl).
+        // - Al buscar manualmente: si se encuentra una reparación, la
+        //   URL se actualiza sola con ?codigo=<codigo encontrado> vía
+        //   history.replaceState (updateUrlParam), sin recargar la
+        //   página. Así el cliente puede copiar el link y compartirlo.
+        // Nada de esto afecta la conexión con Sheets.
     </script>
 </body>
 </html>
